@@ -19,19 +19,17 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Grouped PRs bundle several dependencies, and the single-value outputs
-      # (dependency-type, update-type) don't describe them reliably. Check every
-      # updated dependency instead: all must be a development or transitive
-      # (indirect) dependency, and none may be a major bump.
+      # The single-value outputs (dependency-type, update-type) report the highest
+      # value in a grouped PR, so one transitive major blocked the whole PR. Check
+      # each dependency instead. Only development and transitive (indirect) dependencies qualify, and a
+      # major on a development dependency needs a human; transitive majors do not.
       - name: Check whether every update is safe to auto-merge
         id: safe
         env:
           UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
         run: |
-          if echo "$UPDATES" | jq -e 'length > 0 and all(.[]; (.dependencyType == "direct:development" or .dependencyType == "indirect") and .updateType != "version-update:semver-major")' > /dev/null; then
+          if echo "$UPDATES" | jq -e 'length > 0 and all(.[]; .dependencyType == "indirect" or (.dependencyType == "direct:development" and .updateType != "version-update:semver-major"))' > /dev/null; then
             echo "merge=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "merge=false" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Enable auto-merge
